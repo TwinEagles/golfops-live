@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { preserveSchedulePopPhones } from "@/lib/schedulepop-contacts";
 
 type ShiftInput = {
   employeeName?: string;
@@ -86,6 +87,8 @@ export async function POST(request: Request) {
   if (!rows.length) {
     return Response.json({ ok: false, error: "No valid staffing rows were found." }, { status: 400 });
   }
+
+  await preserveSchedulePopPhones(supabase, profile.club_id, rows);
 
   const { data: importRow, error: importError } = await supabase
     .from("schedulepop_imports")

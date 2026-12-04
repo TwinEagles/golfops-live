@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getGolfOpsAccess } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { preserveSchedulePopPhones } from "@/lib/schedulepop-contacts";
 
 type ShiftInput = {
   employeeName?: string; phoneNumber?: string | null; jobTitle?: string; shiftDate?: string; startTime?: string | null;
@@ -40,6 +41,8 @@ export async function POST(request: Request) {
   if (!rows.length) return NextResponse.json({ ok: false, error: "No valid staffing rows were found." }, { status: 400 });
 
   const supabase = await createClient();
+  await preserveSchedulePopPhones(supabase, access.clubId, rows);
+
   const { data: importRow, error: importError } = await supabase.from("schedulepop_imports").insert({
     club_id: access.clubId, file_name: safeText(body.fileName, 300) || "SchedulePop schedule.html",
     date_start: body.dateStart, date_end: body.dateEnd, rows_imported: rows.length, imported_by: access.userId,
