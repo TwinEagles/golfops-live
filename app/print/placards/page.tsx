@@ -831,7 +831,7 @@ export default async function PrintPlacardsPage({
       []) as TeeSheetSlot[];
 
   // Pull list data for lessons, clinics, and fittings on this date.
-  const [lessonsResult, eventsResult, membersResult] = await Promise.all([
+  const [lessonsResult, eventsResult] = await Promise.all([
     supabase.from("foretees_lessons")
       .select("lesson_time, instructor_name, member_name, lesson_type")
       .eq("club_id", profile.club_id).eq("lesson_date", date).eq("source", "FORETEES"),
@@ -839,10 +839,27 @@ export default async function PrintPlacardsPage({
       .select("id, event_type, event_name, start_time, location, golfgenius_registrations(participant_name, appointment_time)")
       .eq("club_id", profile.club_id).eq("event_date", date).eq("active", true)
       .order("start_time", { ascending: true, nullsFirst: false }),
-    supabase.from("members").select("full_name, first_name, last_name, bag_number")
-      .eq("club_id", profile.club_id),
   ]);
-  const members = membersResult.data ?? [];
+  // Supabase limits an unbounded select to a page of rows. Read every member
+  // so the report can find members whose records fall beyond the first page.
+  const members: any[] = [];
+  const memberPageSize = 1000;
+  let memberOffset = 0;
+  while (true) {
+    const memberPage = await supabase.from("members")
+      .select("id, full_name, first_name, last_name, bag_number")
+      .eq("club_id", profile.club_id)
+      .order("id", { ascending: true })
+      .range(memberOffset, memberOffset + memberPageSize - 1);
+    if (memberPage.error) {
+      console.error("Lesson report member bag load error:", memberPage.error);
+      break;
+    }
+    const pageMembers = memberPage.data ?? [];
+    members.push(...pageMembers);
+    if (pageMembers.length < memberPageSize) break;
+    memberOffset += memberPageSize;
+  }
   const nameTokens = (value: string) => {
     const raw = value.trim().toLowerCase();
     const normalized = raw.includes(",")
@@ -893,8 +910,13 @@ export default async function PrintPlacardsPage({
       const names = [m.full_name, `${m.first_name ?? ""} ${m.last_name ?? ""}`];
       return names.some((candidate: string) => candidate.trim() && namesMatch(name, candidate));
     });
-    // Avoid assigning the wrong bag when two members have similar names.
-    return matches.length === 1 ? matches[0].bag_number ?? "" : "";
+    // Duplicate member rows can exist. Use the bag if every populated match agrees.
+    const matchingBags = [...new Set(
+      matches
+        .map((member: any) => String(member.bag_number ?? "").trim())
+        .filter(Boolean)
+    )];
+    return matchingBags.length === 1 ? matchingBags[0] : "";
   };
   const pullItems = [
     ...(lessonsResult.data ?? []).map((x: any) => ({
