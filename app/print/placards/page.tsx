@@ -843,13 +843,46 @@ export default async function PrintPlacardsPage({
       .eq("club_id", profile.club_id),
   ]);
   const members = membersResult.data ?? [];
+  const nameTokens = (value: string) => {
+    const raw = value.trim().toLowerCase();
+    const normalized = raw.includes(",")
+      ? `${raw.slice(raw.indexOf(",") + 1)} ${raw.slice(0, raw.indexOf(","))}`
+      : raw;
+    const tokens = normalized.replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    const suffixes = ["jr", "sr", "ii", "iii", "iv", "v"];
+    if (tokens.length > 1 && suffixes.includes(tokens[tokens.length - 1])) tokens.pop();
+    return tokens;
+  };
+  const namesMatch = (reportedName: string, memberName: string) => {
+    const reported = nameTokens(reportedName);
+    const member = nameTokens(memberName);
+    if (!reported.length || !member.length) return false;
+    if ([...reported].sort().join(" ") === [...member].sort().join(" ")) return true;
+    if (reported.length < 2 || member.length < 2) return false;
+
+    const reportedFirst = reported[0];
+    const memberFirst = member[0];
+    const shorterFirst = reportedFirst.length <= memberFirst.length ? reportedFirst : memberFirst;
+    const longerFirst = reportedFirst.length <= memberFirst.length ? memberFirst : reportedFirst;
+    const firstMatches = reportedFirst === memberFirst || (shorterFirst.length >= 3 && longerFirst.startsWith(shorterFirst));
+    if (!firstMatches || reported[reported.length - 1] !== member[member.length - 1]) return false;
+
+    const reportedMiddle = reported.slice(1, -1);
+    const memberMiddle = member.slice(1, -1);
+    const sharedMiddleCount = Math.min(reportedMiddle.length, memberMiddle.length);
+    for (let i = 0; i < sharedMiddleCount; i += 1) {
+      if (reportedMiddle[i][0] !== memberMiddle[i][0]) return false;
+    }
+    return true;
+  };
   const bagFor = (name: string | null) => {
-    const key = normalize(name).replace(/[^a-z0-9]/g, "");
-    const match = members.find((m: any) => {
-      const full = normalize(m.full_name || `${m.first_name ?? ""} ${m.last_name ?? ""}`).replace(/[^a-z0-9]/g, "");
-      return key && full === key;
+    if (!name?.trim()) return "";
+    const matches = members.filter((m: any) => {
+      const names = [m.full_name, `${m.first_name ?? ""} ${m.last_name ?? ""}`];
+      return names.some((candidate: string) => candidate.trim() && namesMatch(name, candidate));
     });
-    return match?.bag_number ?? "";
+    // Avoid assigning the wrong bag when two members have similar names.
+    return matches.length === 1 ? matches[0].bag_number ?? "" : "";
   };
   const pullItems = [
     ...(lessonsResult.data ?? []).map((x: any) => ({
