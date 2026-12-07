@@ -864,7 +864,19 @@ export default async function PrintPlacardsPage({
     const memberFirst = member[0];
     const shorterFirst = reportedFirst.length <= memberFirst.length ? reportedFirst : memberFirst;
     const longerFirst = reportedFirst.length <= memberFirst.length ? memberFirst : reportedFirst;
-    const firstMatches = reportedFirst === memberFirst || (shorterFirst.length >= 3 && longerFirst.startsWith(shorterFirst));
+    const nicknameGroups = [
+      ["ken", "kenneth"],
+      ["steve", "steven", "stephen"],
+      ["tom", "thomas", "tommy"],
+      ["mike", "michael", "mikey"],
+      ["bob", "robert", "bobby"],
+      ["ray", "raymond"],
+    ];
+    const nicknameMatch = nicknameGroups.some((group) =>
+      group.includes(reportedFirst) && group.includes(memberFirst)
+    );
+    const firstMatches = reportedFirst === memberFirst || nicknameMatch ||
+      (shorterFirst.length >= 3 && longerFirst.startsWith(shorterFirst));
     if (!firstMatches || reported[reported.length - 1] !== member[member.length - 1]) return false;
 
     const reportedMiddle = reported.slice(1, -1);
